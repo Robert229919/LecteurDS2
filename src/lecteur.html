@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- La page n'a aucun accès au réseau : le son des dictées reste sur le poste. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; media-src blob:">
+<title>Lecteur DS2</title>
+<style>
+  :root { --encre: #1f2328; --gris: #656d76; --trait: #d8dce0; --fond: #f3f4f5; --accent: #1d5c86; --choisi: #e6eff5; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 13px "Segoe UI", sans-serif; color: var(--encre); background: var(--fond); user-select: none; }
+  button { font: inherit; color: inherit; height: 30px; padding: 0 12px; border: 1px solid #c4c9ce; border-radius: 4px; background: #fff; cursor: default; }
+  button:hover:enabled { border-color: #8c959f; background: #f8f9fa; }
+  button:active:enabled { background: #eceef0; }
+  button:disabled { color: #a0a7ae; border-color: var(--trait); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  header { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--trait); }
+  #dossier { flex: 1; min-width: 0; color: var(--gris); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+  main { flex: 1; overflow: auto; background: #fff; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { position: sticky; top: 0; background: #fff; text-align: left; font-weight: 600; font-size: 12px; color: var(--gris); box-shadow: 0 1px var(--trait); }
+  th, td { padding: 7px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  th:nth-child(2) { width: 135px; } th:nth-child(3) { width: 120px; } th:nth-child(4) { width: 75px; }
+  td:nth-child(n+2) { color: var(--gris); font-variant-numeric: tabular-nums; }
+  th:last-child, td:last-child { text-align: right; }
+  tbody tr { border-bottom: 1px solid #eef0f2; }
+  tbody tr:hover { background: #f6f8f9; }
+  tbody tr.actif { background: var(--choisi); box-shadow: inset 3px 0 var(--accent); }
+  tbody tr.absent td { color: #a0a7ae; }
+  #vide { padding: 40px 20px; text-align: center; color: var(--gris); }
+
+  footer { padding: 12px; border-top: 1px solid var(--trait); }
+  #titre { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ligne { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .temps { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+  #barre { flex: 1; min-width: 100px; margin: 0; accent-color: var(--accent); }
+  #lecture { width: 110px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  #lecture:hover:enabled { background: #174c70; }
+  #lecture:active:enabled { background: #123d5a; }
+  #lecture:disabled { background: #a9bccb; border-color: #a9bccb; }
+  .vitesses { display: flex; }
+  .vitesses button { border-radius: 0; margin-left: -1px; min-width: 48px; }
+  .vitesses button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .vitesses button:last-child { border-radius: 0 4px 4px 0; }
+  .vitesses button[aria-pressed=true] { position: relative; background: var(--encre); border-color: var(--encre); color: #fff; }
+  .pousse { margin-left: auto; }
+  .bas { display: flex; gap: 14px; margin-top: 12px; color: var(--gris); font-size: 12px; }
+  .bas button { height: auto; padding: 0; border: 0; background: none; color: var(--gris); }
+  .bas button:hover:enabled { background: none; color: var(--accent); text-decoration: underline; }
+  #message { flex: 1; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<header>
+  <button id="choisirDossier">Choisir un dossier</button>
+  <button id="actualiser" disabled>Actualiser</button>
+  <span id="dossier"></span>
+  <button id="choisirFichier">Ouvrir un fichier</button>
+  <input id="champFichier" type="file" accept=".ds2,.xml" multiple hidden>
+</header>
+<main>
+  <table hidden>
+    <thead><tr><th>Dictée</th><th>Date</th><th>Auteur</th><th>Durée</th></tr></thead>
+    <tbody id="liste"></tbody>
+  </table>
+  <div id="vide">Choisissez un dossier de dictées, ou glissez un fichier .ds2 ici.</div>
+</main>
+<footer>
+  <div id="titre">Aucune dictée</div>
+  <div class="ligne">
+    <span class="temps" id="position">0:00</span>
+    <input id="barre" type="range" min="0" max="0" step="0.1" value="0" disabled aria-label="Position">
+    <span class="temps" id="duree">0:00</span>
+  </div>
+  <div class="ligne">
+    <button class="cmd" id="recul" disabled title="Flèche gauche">−5 s</button>
+    <button class="cmd" id="lecture" disabled title="Flèche bas ou Espace">Lecture</button>
+    <button class="cmd" id="avance" disabled title="Flèche droite">+5 s</button>
+    <button class="cmd" id="mini" disabled>Mini-fenêtre</button>
+    <div class="vitesses pousse" role="group" aria-label="Vitesse">
+      <button data-v="0.5">0,5×</button><button data-v="1">1×</button><button data-v="1.5">1,5×</button><button data-v="2">2×</button>
+    </div>
+  </div>
+  <div class="bas">
+    <button id="pedales">Configurer les pédales</button>
+    <button id="maj">Rechercher une mise à jour</button>
+    <span id="message"></span>
+  </div>
+</footer>
+
+<script type="module">
+/*__DECODEUR__*/
+
+const $ = id => document.getElementById(id);
+const hote = window.chrome.webview;
+const envoyer = (type, donnees = {}) => hote.postMessage({ type, ...donnees });
+const audio = new Audio();
+audio.preservesPitch = true;
+
+let decodeurPret;
+function chargerDecodeur() {
+  const octets = Uint8Array.from(atob('/*__WASM__*/'), c => c.charCodeAt(0));
+  return decodeurPret ??= __wbg_init({ module_or_path: octets });
+}
+
+const depuisBase64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const heure = s => {
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+
+/* ---------- Liste des dictées ----------
+   Une entrée : { nom, present, lire(): octets du .ds2, xml: texte du .ds2.xml ou null } */
+let courante = null;
+
+function informations(xml) {
+  const p = {};
+  if (xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    for (const n of doc.getElementsByTagName('DictationProperties')) {
+      p[n.getElementsByTagName('PropertyIdentifier')[0]?.textContent] = n.getElementsByTagName('PropertyValue')[0]?.textContent;
+    }
+  }
+  const date = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(p.CreationDateTime ?? '');
+  return {
+    date: date ? `${date[3]}/${date[2]}/${date[1]} ${date[4]}` : '',
+    auteur: p.Author ?? '',
+    duree: p.DictationLength > 0 ? heure(p.DictationLength / 1000) : '',
+  };
+}
+
+function afficherListe(entrees, texteVide) {
+  $('liste').replaceChildren(...entrees.map(e => {
+    const tr = document.createElement('tr');
+    const i = informations(e.xml);
+    for (const texte of [e.nom.replace(/\.ds2$/i, ''), ...(e.present ? [i.date, i.auteur, i.duree] : ['Fichier .ds2 absent', '', ''])]) {
+      const td = document.createElement('td');
+      td.textContent = td.title = texte;
+      tr.append(td);
+    }
+    tr.dataset.nom = e.nom;
+    tr.classList.toggle('absent', !e.present);
+    tr.classList.toggle('actif', e.nom === courante);
+    tr.onclick = () => ouvrir(e);
+    return tr;
+  }));
+  document.querySelector('table').hidden = !entrees.length;
+  $('vide').hidden = !!entrees.length;
+  $('vide').textContent = texteVide ?? 'Aucun fichier .ds2 dans ce dossier.';
+}
+
+/* Dossier : lu par l'application, qui le retient d'un démarrage à l'autre. */
+const demandes = new Map();
+function lireDansLeDossier(nom) {
+  return new Promise((ok, erreur) => {
+    demandes.set(nom, { ok, erreur });
+    envoyer('lire', { nom });
+  });
+}
+$('choisirDossier').onclick = () => envoyer('choisirDossier');
+$('actualiser').onclick = () => envoyer('actualiser');
+
+/* Fichiers ouverts à la main ou glissés dans la fenêtre. */
+async function ouvrirFichiers(fichiers) {
+  const parNom = new Map();
+  for (const f of fichiers) {
+    const m = /^(.*\.ds2)(\.xml)?$/i.exec(f.name);
+    if (!m) continue;
+    const cle = m[1].toLowerCase();
+    const e = parNom.get(cle) ?? { nom: m[1], present: false, xml: null };
+    if (m[2]) e.xml = await f.text();
+    else { e.present = true; e.lire = async () => new Uint8Array(await f.arrayBuffer()); }
+    parNom.set(cle, e);
+  }
+  const entrees = [...parNom.values()];
+  if (!entrees.length) return alert('Ce n’est pas un fichier .ds2 ou .ds2.xml.');
+  $('dossier').textContent = 'Fichiers ouverts à la main';
+  afficherListe(entrees);
+  const lisibles = entrees.filter(e => e.present);
+  if (!lisibles.length) alert('Le fichier .ds2.xml ne contient pas le son : ouvrez aussi le fichier .ds2 de même nom, ou choisissez leur dossier.');
+  else if (lisibles.length === 1) ouvrir(lisibles[0]);
+}
+$('choisirFichier').onclick = () => $('champFichier').click();
+$('champFichier').onchange = e => { ouvrirFichiers([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) ouvrirFichiers([...e.dataTransfer.files]); });
+
+/* ---------- Décodage ---------- */
+function wav(echantillons, frequence) {
+  const v = new DataView(new ArrayBuffer(44 + echantillons.length * 2));
+  const texte = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  texte(0, 'RIFF'); v.setUint32(4, 36 + echantillons.length * 2, true); texte(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, frequence, true); v.setUint32(28, frequence * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  texte(36, 'data'); v.setUint32(40, echantillons.length * 2, true);
+  for (let i = 0; i < echantillons.length; i++) {
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, echantillons[i])) * 32767, true);
+  }
+  return new Blob([v], { type: 'audio/wav' });
+}
+
+let demande = 0;
+async function ouvrir(entree) {
+  if (!entree.present) return alert('Le fichier audio « ' + entree.nom + ' » est absent.');
+  const numero = ++demande;
+  courante = null;
+  decharger();
+  for (const tr of $('liste').children) tr.classList.toggle('actif', tr.dataset.nom === entree.nom);
+  $('titre').textContent = 'Chargement de ' + entree.nom + '…';
+  try {
+    await chargerDecodeur();
+    const octets = await entree.lire();
+    await new Promise(r => setTimeout(r, 30));          // laisse le message s'afficher
+    if (numero !== demande) return;
+    let resultat;
+    if (isEncryptedDs2(octets)) {
+      const mdp = prompt('Cette dictée est protégée. Mot de passe :');
+      if (mdp === null) { $('titre').textContent = 'Aucune dictée'; return; }
+      resultat = decodeWithPassword(octets, new TextEncoder().encode(mdp));
+    } else {
+      resultat = decode(octets);
+    }
+    const son = resultat.samples, frequence = resultat.nativeRate;
+    resultat.free();
+    if (!son.length) throw new Error('aucun son trouvé');
+    courante = entree.nom;
+    audio.src = URL.createObjectURL(wav(son, frequence));
+    audio.defaultPlaybackRate = audio.playbackRate = vitesseChoisie;
+    $('titre').textContent = entree.nom;
+    audio.play().catch(() => {});
+  } catch (e) {
+    if (numero === demande) $('titre').textContent = `Lecture impossible de ${entree.nom} : ${e.message ?? e}`;
+  }
+}
+
+function decharger() {
+  audio.pause();
+  if (audio.src) URL.revokeObjectURL(audio.src);
+  audio.removeAttribute('src');
+  audio.load();
+  rafraichir();
+}
+
+/* ---------- Commandes ---------- */
+const basculer = () => { if (audio.src) audio.paused ? audio.play() : audio.pause(); };
+const sauter = s => { if (audio.src && audio.duration) audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + s)); };
+const aller = fraction => { if (audio.src && audio.duration) audio.currentTime = fraction * audio.duration; };
+
+function rafraichir() {
+  const pret = !!audio.src && audio.duration > 0;
+  const duree = pret ? audio.duration : 0, position = pret ? audio.currentTime : 0;
+  const enLecture = pret && !audio.paused;
+  for (const b of document.querySelectorAll('.cmd')) b.disabled = !pret;
+  $('barre').disabled = !pret;
+  $('barre').max = duree;
+  $('barre').value = position;
+  $('position').textContent = heure(position);
+  $('duree').textContent = heure(duree);
+  $('lecture').textContent = enLecture ? 'Pause' : 'Lecture';
+  // La mini-fenêtre est dessinée par l'application à partir de cet état.
+  envoyer('etat', {
+    nom: pret ? courante : '', pret, enLecture,
+    temps: `${heure(position)} / ${heure(duree)}`, fraction: pret ? position / duree : 0,
+  });
+}
+for (const ev of ['loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'seeked', 'emptied']) audio.addEventListener(ev, rafraichir);
+
+$('lecture').onclick = basculer;
+$('recul').onclick = () => sauter(-5);
+$('avance').onclick = () => sauter(5);
+$('barre').oninput = e => audio.currentTime = Number(e.target.value);
+$('mini').onclick = () => envoyer('mini');
+$('pedales').onclick = () => envoyer('pedales');
+$('maj').onclick = () => envoyer('maj');
+
+let vitesseChoisie = 1;
+function vitesse(v) {
+  vitesseChoisie = [0.5, 1, 1.5, 2].includes(v) ? v : 1;
+  audio.defaultPlaybackRate = audio.playbackRate = vitesseChoisie;
+  for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', Number(b.dataset.v) === vitesseChoisie);
+  localStorage.setItem('vitesse', vitesseChoisie);
+}
+for (const b of document.querySelectorAll('[data-v]')) b.onclick = () => vitesse(Number(b.dataset.v));
+vitesse(Number(localStorage.getItem('vitesse')));
+
+// Flèche bas ou Espace : lecture / pause. Flèches gauche et droite : −5 s / +5 s.
+const touches = { ArrowDown: basculer, ' ': basculer, ArrowLeft: () => sauter(-5), ArrowRight: () => sauter(5) };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || !touches[e.key]) return;
+  e.preventDefault();
+  if (!e.repeat || e.key === 'ArrowLeft' || e.key === 'ArrowRight') touches[e.key]();
+}, true);
+addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); }, true);
+
+/* ---------- Messages de l'application ---------- */
+hote.addEventListener('message', ({ data: m }) => {
+  if (m.type === 'dossier') {
+    $('dossier').textContent = $('dossier').title = m.chemin;
+    $('actualiser').disabled = !m.chemin;
+    afficherListe(m.fichiers.map(f => ({ nom: f.nom, present: f.present, xml: f.xml, lire: () => lireDansLeDossier(f.nom) })), m.erreur);
+  } else if (m.type === 'contenu') {
+    const d = demandes.get(m.nom);
+    demandes.delete(m.nom);
+    if (m.erreur) d?.erreur(new Error(m.erreur)); else d?.ok(depuisBase64(m.donnees));
+  } else if (m.type === 'commande') {
+    ({ basculer, reculer: () => sauter(-5), avancer: () => sauter(5), aller: () => aller(m.valeur) })[m.nom]?.();
+  } else if (m.type === 'message') {
+    $('message').textContent = $('message').title = m.texte;
+  } else if (m.type === 'version') {
+    $('maj').title = 'Version installée : ' + m.numero;
+    $('message').textContent = 'Version ' + m.numero;
+  }
+});
+
+rafraichir();
+envoyer('pret');
+</script>
+</body>
+</html>

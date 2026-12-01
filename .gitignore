@@ -1,0 +1,10 @@
+dist/
+.deps/
+
+# Aucune dictée ni fichier d'essai dans le dépôt.
+*.ds2
+*.dss
+*.xml
+*.wav
+*.mp3
+*.png

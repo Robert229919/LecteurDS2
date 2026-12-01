@@ -1,0 +1,46 @@
+# À chaque envoi sur main : si le numéro écrit dans VERSION n'a pas encore été publié,
+# compile le .exe et crée la « release » que le logiciel proposera d'installer.
+name: Publier
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publication
+
+jobs:
+  publier:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version déjà publiée ?
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          gh release view "v$v" *> $null
+          $nouvelle = $LASTEXITCODE -ne 0
+          "numero=$v" >> $env:GITHUB_OUTPUT
+          "nouvelle=$($nouvelle.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if (-not $nouvelle) { Write-Host "La version $v existe déjà : rien à publier." }
+          exit 0
+
+      - name: Compiler
+        if: steps.version.outputs.nouvelle == 'true'
+        shell: powershell
+        run: ./build.ps1
+
+      - name: Publier
+        if: steps.version.outputs.nouvelle == 'true'
+        shell: pwsh
+        run: >
+          gh release create "v${{ steps.version.outputs.numero }}" dist/LecteurDS2.exe
+          --title "Lecteur DS2 ${{ steps.version.outputs.numero }}"
+          --generate-notes --target "${{ github.sha }}"
