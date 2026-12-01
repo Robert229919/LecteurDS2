@@ -9,15 +9,21 @@ sinon la mise à jour automatique ne pourra pas le remplacer.
 
 ## Utilisation
 
-- **Choisir un dossier** : la liste des dictées s'affiche ; le dossier est retenu au démarrage suivant.
+- **Choisir un dossier** : ses sous-dossiers et ses dictées s'affichent (cliquer pour entrer, **Retour** pour
+  remonter) ; le dossier choisi est retenu au démarrage suivant.
 - **Vitesse** : 0,5×, 1×, 1,5× ou 2×.
 - **Mini-fenêtre** : reste au premier plan ; un bouton ramène au lecteur, l'autre la ferme.
 
-| Touche (lecteur ou mini-fenêtre active) | Action |
+| Touche | Action |
 |---|---|
-| Flèche bas ou Espace | Lecture / pause |
+| Flèche bas | Lecture / pause |
 | Flèche gauche | Retour de 5 s |
 | Flèche droite | Avance de 5 s |
+| Espace (lecteur ou mini-fenêtre active) | Lecture / pause |
+
+La case **Flèches du clavier** les rend actives même quand un autre logiciel est au premier plan. Tant qu'elle
+est cochée et qu'une dictée est chargée, ces trois touches ne sont plus transmises aux autres logiciels :
+décochez-la pour retrouver les flèches (déplacement du curseur dans un texte, par exemple).
 
 ### Pédales
 

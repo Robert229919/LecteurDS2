@@ -80,6 +80,7 @@ class MiniFenetre : Form
     // Les flèches remplacent les boutons : bas = lecture/pause, gauche = −5 s, droite = +5 s.
     protected override bool ProcessCmdKey(ref Message msg, Keys touche)
     {
+        if (touche != Keys.Space && reglages.FlechesDesactivees) return base.ProcessCmdKey(ref msg, touche);
         bool repetition = (msg.LParam.ToInt64() & 0x40000000) != 0;
         switch (touche)
         {

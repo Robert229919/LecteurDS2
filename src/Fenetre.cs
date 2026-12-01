@@ -17,8 +17,11 @@ class Fenetre : Form
     readonly Reglages reglages = Reglages.Charger();
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     readonly Pedalier pedalier;
+    readonly Fleches fleches = new Fleches();
     MiniFenetre mini;
     Dictionary<string, object> etat;
+    string sousDossier = "";       // position dans le dossier choisi (chemin relatif)
+    bool dicteeChargee, boiteOuverte;
 
     public Fenetre()
     {
@@ -82,7 +85,19 @@ class Fenetre : Form
     protected override void WndProc(ref Message m)
     {
         if (pedalier != null) pedalier.Traiter(ref m);
+        if (fleches != null)
+        {
+            string action = fleches.Traiter(ref m);
+            if (action != null) Commander(action);
+        }
         base.WndProc(ref m);
+    }
+
+    // Les flèches ne sont réservées que si la case est cochée et qu'une dictée est chargée.
+    void ReglerFleches()
+    {
+        if (!fleches.Reserver(Handle, !reglages.FlechesDesactivees && dicteeChargee && !boiteOuverte))
+            Informer("Une des flèches est déjà utilisée par un autre logiciel");
     }
 
     void Envoyer(object message)
@@ -103,6 +118,8 @@ class Fenetre : Form
         if (type == "etat")
         {
             etat = m;
+            dicteeChargee = (bool)m["pret"];
+            ReglerFleches();
             if (mini != null) mini.Afficher(m);
             return;
         }
@@ -113,12 +130,24 @@ class Fenetre : Form
             {
                 case "pret":
                     Envoyer(new { type = "version", numero = Programme.Version.ToString(3) });
-                    if (!string.IsNullOrEmpty(reglages.Dossier)) EnvoyerDossier();
+                    Envoyer(new { type = "fleches", actif = !reglages.FlechesDesactivees });
+                    sousDossier = "";
+                    EnvoyerDossier();
                     MiseAJour.Verifier(this, false, Informer);
                     break;
                 case "choisirDossier": ChoisirDossier(); break;
                 case "actualiser": EnvoyerDossier(); break;
-                case "lire": EnvoyerContenu((string)m["nom"]); break;
+                case "entrer": Entrer((string)m["nom"]); break;
+                case "remonter":
+                    sousDossier = Path.GetDirectoryName(sousDossier) ?? "";
+                    EnvoyerDossier();
+                    break;
+                case "lire": EnvoyerContenu((string)m["chemin"]); break;
+                case "fleches":
+                    reglages.FlechesDesactivees = !(bool)m["actif"];
+                    reglages.Enregistrer();
+                    ReglerFleches();
+                    break;
                 case "mini": OuvrirMini(); break;
                 case "pedales": pedalier.Configurer(this); break;
                 case "maj": MiseAJour.Verifier(this, true, Informer); break;
@@ -133,23 +162,57 @@ class Fenetre : Form
             choix.Description = "Dossier contenant les dictées (.ds2)";
             choix.ShowNewFolderButton = false;
             if (!string.IsNullOrEmpty(reglages.Dossier)) choix.SelectedPath = reglages.Dossier;
-            if (choix.ShowDialog(this) != DialogResult.OK) return;
+            // La boîte de choix se parcourt avec les flèches : on les libère le temps qu'elle est ouverte.
+            boiteOuverte = true;
+            ReglerFleches();
+            DialogResult reponse = choix.ShowDialog(this);
+            boiteOuverte = false;
+            ReglerFleches();
+            if (reponse != DialogResult.OK) return;
             reglages.Dossier = choix.SelectedPath;
             reglages.Enregistrer();
+            sousDossier = "";
             EnvoyerDossier();
         }
     }
 
-    // Regroupe chaque « x.ds2 » avec son fichier d'informations « x.ds2.xml ».
+    // Chemin complet d'un élément du dossier choisi ; refuse tout ce qui en sortirait.
+    string DansLeDossier(string relatif)
+    {
+        string racine = Path.GetFullPath(reglages.Dossier).TrimEnd('\\') + "\\";
+        string complet = Path.GetFullPath(Path.Combine(racine, relatif));
+        if (relatif.Length > 0 && !complet.StartsWith(racine, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Chemin refusé.");
+        return complet;
+    }
+
+    void Entrer(string nom)
+    {
+        if (nom != Path.GetFileName(nom) || nom == "..") return;
+        sousDossier = Path.Combine(sousDossier, nom);
+        EnvoyerDossier();
+    }
+
+    // Liste les sous-dossiers, et regroupe chaque « x.ds2 » avec son fichier d'informations « x.ds2.xml ».
     void EnvoyerDossier()
     {
         if (string.IsNullOrEmpty(reglages.Dossier)) return;
+        var dossiers = new List<string>();
         var fichiers = new List<object>();
-        string erreur = null;
+        string erreur = null, affiche = reglages.Dossier;
         try
         {
+            // Un sous-dossier supprimé entre-temps ramène au dossier choisi.
+            if (sousDossier.Length > 0 && !Directory.Exists(DansLeDossier(sousDossier))) sousDossier = "";
+            string courant = sousDossier.Length > 0 ? DansLeDossier(sousDossier) : reglages.Dossier;
+            affiche = courant;
+
+            foreach (DirectoryInfo d in new DirectoryInfo(courant).EnumerateDirectories())
+                if ((d.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0) dossiers.Add(d.Name);
+            dossiers.Sort(StringComparer.CurrentCultureIgnoreCase);
+
             var noms = new SortedDictionary<string, bool[]>(StringComparer.CurrentCultureIgnoreCase);
-            foreach (string chemin in Directory.EnumerateFiles(reglages.Dossier))
+            foreach (string chemin in Directory.EnumerateFiles(courant))
             {
                 Match r = Regex.Match(Path.GetFileName(chemin), @"^(.*\.ds2)(\.xml)?$", RegexOptions.IgnoreCase);
                 if (!r.Success) continue;
@@ -161,7 +224,7 @@ class Fenetre : Form
             {
                 string xml = null;
                 if (n.Value[1])
-                    try { xml = File.ReadAllText(Path.Combine(reglages.Dossier, n.Key + ".xml")); }
+                    try { xml = File.ReadAllText(Path.Combine(courant, n.Key + ".xml")); }
                     catch (IOException) { }
                 fichiers.Add(new { nom = n.Key, present = n.Value[0], xml = xml });
             }
@@ -171,22 +234,23 @@ class Fenetre : Form
             if (!(e is IOException || e is UnauthorizedAccessException)) throw;
             erreur = "Dossier inaccessible : " + e.Message;
         }
-        Envoyer(new { type = "dossier", chemin = reglages.Dossier, fichiers = fichiers, erreur = erreur });
+        Envoyer(new { type = "dossier", chemin = affiche, racine = reglages.Dossier, sous = sousDossier,
+            dossiers = dossiers, fichiers = fichiers, erreur = erreur });
     }
 
-    void EnvoyerContenu(string nom)
+    void EnvoyerContenu(string relatif)
     {
         try
         {
-            // Seul un fichier .ds2 du dossier choisi peut être lu.
-            if (nom != Path.GetFileName(nom) || !nom.EndsWith(".ds2", StringComparison.OrdinalIgnoreCase))
+            // Seul un fichier .ds2 situé dans le dossier choisi peut être lu.
+            if (!relatif.EndsWith(".ds2", StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Nom de fichier refusé.");
-            byte[] octets = File.ReadAllBytes(Path.Combine(reglages.Dossier, nom));
-            Envoyer(new { type = "contenu", nom = nom, donnees = Convert.ToBase64String(octets) });
+            byte[] octets = File.ReadAllBytes(DansLeDossier(relatif));
+            Envoyer(new { type = "contenu", chemin = relatif, donnees = Convert.ToBase64String(octets) });
         }
         catch (Exception e)
         {
-            Envoyer(new { type = "contenu", nom = nom, erreur = e.Message });
+            Envoyer(new { type = "contenu", chemin = relatif, erreur = e.Message });
         }
     }
 

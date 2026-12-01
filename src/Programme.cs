@@ -89,6 +89,7 @@ public class Reglages
     public int MiniY { get; set; }
     public bool MiniPlacee { get; set; }
     public List<Pedale> Pedales { get; set; }
+    public bool FlechesDesactivees { get; set; }
 
     static string Chemin { get { return Path.Combine(Programme.Donnees, "reglages.json"); } }
 

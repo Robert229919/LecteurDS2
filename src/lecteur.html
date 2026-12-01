@@ -30,6 +30,10 @@
   tbody tr:hover { background: #f6f8f9; }
   tbody tr.actif { background: var(--choisi); box-shadow: inset 3px 0 var(--accent); }
   tbody tr.absent td { color: #a0a7ae; }
+  tbody tr.sousDossier td { color: var(--encre); font-weight: 600; }
+  tr.sousDossier svg { width: 15px; height: 13px; margin-right: 8px; vertical-align: -2px; fill: var(--accent); }
+  label { display: flex; align-items: center; gap: 6px; }
+  label input { margin: 0; accent-color: var(--accent); }
   #vide { padding: 40px 20px; text-align: center; color: var(--gris); }
 
   footer { padding: 12px; border-top: 1px solid var(--trait); }
@@ -57,6 +61,7 @@
 <header>
   <button id="choisirDossier">Choisir un dossier</button>
   <button id="actualiser" disabled>Actualiser</button>
+  <button id="parent" hidden title="Revenir au dossier parent">Retour</button>
   <span id="dossier"></span>
   <button id="choisirFichier">Ouvrir un fichier</button>
   <input id="champFichier" type="file" accept=".ds2,.xml" multiple hidden>
@@ -77,12 +82,18 @@
   </div>
   <div class="ligne">
     <button class="cmd" id="recul" disabled title="Flèche gauche">−5 s</button>
-    <button class="cmd" id="lecture" disabled title="Flèche bas ou Espace">Lecture</button>
+    <button class="cmd" id="lecture" disabled title="Espace ou flèche bas">Lecture</button>
     <button class="cmd" id="avance" disabled title="Flèche droite">+5 s</button>
     <button class="cmd" id="mini" disabled>Mini-fenêtre</button>
     <div class="vitesses pousse" role="group" aria-label="Vitesse">
       <button data-v="0.5">0,5×</button><button data-v="1">1×</button><button data-v="1.5">1,5×</button><button data-v="2">2×</button>
     </div>
+  </div>
+  <div class="ligne">
+    <label title="Pendant qu’une dictée est chargée, ces trois touches ne sont plus transmises aux autres logiciels.">
+      <input id="fleches" type="checkbox" checked>
+      Flèches du clavier (←  ↓  →), même dans les autres logiciels
+    </label>
   </div>
   <div class="bas">
     <button id="pedales">Configurer les pédales</button>
@@ -114,8 +125,8 @@ const heure = s => {
 };
 
 /* ---------- Liste des dictées ----------
-   Une entrée : { nom, present, lire(): octets du .ds2, xml: texte du .ds2.xml ou null } */
-let courante = null;
+   Une entrée : { cle (identifiant unique), nom, present, lire(): octets du .ds2, xml: texte du .ds2.xml ou null } */
+let courante = null;   // { cle, nom } de la dictée chargée
 
 function informations(xml) {
   const p = {};
@@ -133,8 +144,20 @@ function informations(xml) {
   };
 }
 
-function afficherListe(entrees, texteVide) {
-  $('liste').replaceChildren(...entrees.map(e => {
+function ligneDossier(nom) {
+  const tr = document.createElement('tr'), td = document.createElement('td');
+  tr.className = 'sousDossier';
+  td.colSpan = 4;
+  td.innerHTML = '<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M0 2a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1z"/></svg>';
+  td.append(nom);
+  td.title = nom;
+  tr.append(td);
+  tr.onclick = () => envoyer('entrer', { nom });
+  return tr;
+}
+
+function afficherListe(entrees, texteVide, sousDossiers = []) {
+  $('liste').replaceChildren(...sousDossiers.map(ligneDossier), ...entrees.map(e => {
     const tr = document.createElement('tr');
     const i = informations(e.xml);
     for (const texte of [e.nom.replace(/\.ds2$/i, ''), ...(e.present ? [i.date, i.auteur, i.duree] : ['Fichier .ds2 absent', '', ''])]) {
@@ -142,27 +165,30 @@ function afficherListe(entrees, texteVide) {
       td.textContent = td.title = texte;
       tr.append(td);
     }
-    tr.dataset.nom = e.nom;
+    tr.dataset.cle = e.cle;
     tr.classList.toggle('absent', !e.present);
-    tr.classList.toggle('actif', e.nom === courante);
+    tr.classList.toggle('actif', e.cle === courante?.cle);
     tr.onclick = () => ouvrir(e);
     return tr;
   }));
-  document.querySelector('table').hidden = !entrees.length;
-  $('vide').hidden = !!entrees.length;
-  $('vide').textContent = texteVide ?? 'Aucun fichier .ds2 dans ce dossier.';
+  const rien = !entrees.length && !sousDossiers.length;
+  document.querySelector('table').hidden = rien;
+  $('vide').hidden = !rien;
+  $('vide').textContent = texteVide ?? 'Aucune dictée ni sous-dossier ici.';
 }
 
 /* Dossier : lu par l'application, qui le retient d'un démarrage à l'autre. */
 const demandes = new Map();
-function lireDansLeDossier(nom) {
+function lireDansLeDossier(chemin) {          // chemin relatif au dossier choisi
   return new Promise((ok, erreur) => {
-    demandes.set(nom, { ok, erreur });
-    envoyer('lire', { nom });
+    demandes.set(chemin, { ok, erreur });
+    envoyer('lire', { chemin });
   });
 }
 $('choisirDossier').onclick = () => envoyer('choisirDossier');
 $('actualiser').onclick = () => envoyer('actualiser');
+$('parent').onclick = () => envoyer('remonter');
+$('fleches').onchange = e => envoyer('fleches', { actif: e.target.checked });
 
 /* Fichiers ouverts à la main ou glissés dans la fenêtre. */
 async function ouvrirFichiers(fichiers) {
@@ -171,7 +197,7 @@ async function ouvrirFichiers(fichiers) {
     const m = /^(.*\.ds2)(\.xml)?$/i.exec(f.name);
     if (!m) continue;
     const cle = m[1].toLowerCase();
-    const e = parNom.get(cle) ?? { nom: m[1], present: false, xml: null };
+    const e = parNom.get(cle) ?? { cle: 'manuel:' + cle, nom: m[1], present: false, xml: null };
     if (m[2]) e.xml = await f.text();
     else { e.present = true; e.lire = async () => new Uint8Array(await f.arrayBuffer()); }
     parNom.set(cle, e);
@@ -179,6 +205,7 @@ async function ouvrirFichiers(fichiers) {
   const entrees = [...parNom.values()];
   if (!entrees.length) return alert('Ce n’est pas un fichier .ds2 ou .ds2.xml.');
   $('dossier').textContent = 'Fichiers ouverts à la main';
+  $('parent').hidden = true;
   afficherListe(entrees);
   const lisibles = entrees.filter(e => e.present);
   if (!lisibles.length) alert('Le fichier .ds2.xml ne contient pas le son : ouvrez aussi le fichier .ds2 de même nom, ou choisissez leur dossier.');
@@ -209,7 +236,7 @@ async function ouvrir(entree) {
   const numero = ++demande;
   courante = null;
   decharger();
-  for (const tr of $('liste').children) tr.classList.toggle('actif', tr.dataset.nom === entree.nom);
+  for (const tr of $('liste').children) tr.classList.toggle('actif', tr.dataset.cle === entree.cle);
   $('titre').textContent = 'Chargement de ' + entree.nom + '…';
   try {
     await chargerDecodeur();
@@ -227,7 +254,7 @@ async function ouvrir(entree) {
     const son = resultat.samples, frequence = resultat.nativeRate;
     resultat.free();
     if (!son.length) throw new Error('aucun son trouvé');
-    courante = entree.nom;
+    courante = { cle: entree.cle, nom: entree.nom };
     audio.src = URL.createObjectURL(wav(son, frequence));
     audio.defaultPlaybackRate = audio.playbackRate = vitesseChoisie;
     $('titre').textContent = entree.nom;
@@ -263,7 +290,7 @@ function rafraichir() {
   $('lecture').textContent = enLecture ? 'Pause' : 'Lecture';
   // La mini-fenêtre est dessinée par l'application à partir de cet état.
   envoyer('etat', {
-    nom: pret ? courante : '', pret, enLecture,
+    nom: pret ? courante.nom : '', pret, enLecture,
     temps: `${heure(position)} / ${heure(duree)}`, fraction: pret ? position / duree : 0,
   });
 }
@@ -288,9 +315,11 @@ for (const b of document.querySelectorAll('[data-v]')) b.onclick = () => vitesse
 vitesse(Number(localStorage.getItem('vitesse')));
 
 // Flèche bas ou Espace : lecture / pause. Flèches gauche et droite : −5 s / +5 s.
+// Quand l'application a réservé les flèches pour tout Windows, la page ne les reçoit pas : pas de double action.
 const touches = { ArrowDown: basculer, ' ': basculer, ArrowLeft: () => sauter(-5), ArrowRight: () => sauter(5) };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey || !touches[e.key]) return;
+  if (e.key !== ' ' && !$('fleches').checked) return;
   e.preventDefault();
   if (!e.repeat || e.key === 'ArrowLeft' || e.key === 'ArrowRight') touches[e.key]();
 }, true);
@@ -301,10 +330,17 @@ hote.addEventListener('message', ({ data: m }) => {
   if (m.type === 'dossier') {
     $('dossier').textContent = $('dossier').title = m.chemin;
     $('actualiser').disabled = !m.chemin;
-    afficherListe(m.fichiers.map(f => ({ nom: f.nom, present: f.present, xml: f.xml, lire: () => lireDansLeDossier(f.nom) })), m.erreur);
+    $('parent').hidden = !m.sous;
+    afficherListe(m.fichiers.map(f => {
+      const chemin = m.sous ? `${m.sous}\\${f.nom}` : f.nom;
+      return { cle: m.racine + '|' + chemin, nom: f.nom, present: f.present, xml: f.xml, lire: () => lireDansLeDossier(chemin) };
+    }), m.erreur, m.dossiers);
+    document.querySelector('main').scrollTop = 0;
+  } else if (m.type === 'fleches') {
+    $('fleches').checked = m.actif;
   } else if (m.type === 'contenu') {
-    const d = demandes.get(m.nom);
-    demandes.delete(m.nom);
+    const d = demandes.get(m.chemin);
+    demandes.delete(m.chemin);
     if (m.erreur) d?.erreur(new Error(m.erreur)); else d?.ok(depuisBase64(m.donnees));
   } else if (m.type === 'commande') {
     ({ basculer, reculer: () => sauter(-5), avancer: () => sauter(5), aller: () => aller(m.valeur) })[m.nom]?.();

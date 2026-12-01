@@ -52,6 +52,6 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     "/resource:$chargeur,WebView2Loader.dll" `
     "/reference:$core" "/reference:$winforms" `
     /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll `
-    $infos "$ici\src\Programme.cs" "$ici\src\Fenetre.cs" "$ici\src\MiniFenetre.cs" "$ici\src\Pedales.cs" "$ici\src\MiseAJour.cs"
+    $infos "$ici\src\Programme.cs" "$ici\src\Fenetre.cs" "$ici\src\MiniFenetre.cs" "$ici\src\Pedales.cs" "$ici\src\Fleches.cs" "$ici\src\MiseAJour.cs"
 if ($LASTEXITCODE) { throw "La compilation a échoué ($LASTEXITCODE)." }
 Get-Item "$dist\LecteurDS2.exe" | Select-Object FullName, Length
