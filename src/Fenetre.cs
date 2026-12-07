@@ -164,6 +164,7 @@ class Fenetre : Form
                 Envoyer(new { type = "fleches", actif = !reglages.FlechesDesactivees });
                 Envoyer(new { type = "volets", deux = reglages.DeuxVolets });
                 sous[0] = sous[1] = "";
+                EnvoyerArchive();
                 EnvoyerDossier(0);
                 EnvoyerDossier(1);
                 EnvoyerCoupes();
@@ -188,6 +189,8 @@ class Fenetre : Form
             case "deposer": Deposer(m); break;
             case "renommer": Renommer(volet, m); break;
             case "supprimer": Supprimer(volet, m["elements"]); break;
+            case "archiver": Archiver(volet, m["elements"]); break;
+            case "dossierArchive": ChoisirArchive(); break;
             case "nouveauDossier":
                 string ici = Courant(volet);
                 if (ici == null) break;
@@ -405,6 +408,60 @@ class Fenetre : Form
         var disparus = new List<string>();
         AvecBoite(() => disparus = Explorateur.Supprimer(this, elements));
         if (disparus.Count > 0) Envoyer(new { type = "supprimes", chemins = disparus });
+        Actualiser();
+    }
+
+    /* ---------- Archivage ---------- */
+
+    void EnvoyerArchive() { Envoyer(new { type = "archive", chemin = reglages.DossierArchive ?? "" }); }
+
+    // Renvoie false si l'utilisateur annule : le dossier précédent est alors conservé.
+    bool ChoisirArchive()
+    {
+        string choisi = null;
+        AvecBoite(() => choisi = ChoixDossier.Demander(this, "Dossier des archives (les dossiers ARCH_… y seront créés)", reglages.DossierArchive));
+        if (choisi == null) return false;
+        reglages.DossierArchive = choisi;
+        reglages.Enregistrer();
+        EnvoyerArchive();
+        return true;
+    }
+
+    // Déplace les dictées dans « ARCH_AAAAMMJJ » (date du jour) du dossier des archives.
+    // Celles d'un dossier « Lettre » vont dans le sous-dossier « Lettre » de ce jour.
+    void Archiver(int volet, object liste)
+    {
+        List<Element> elements = Elements(volet, liste).Where(x => !x.EstDossier && File.Exists(x.Chemin)).ToList();
+        if (elements.Count == 0) return;
+        if (string.IsNullOrEmpty(reglages.DossierArchive) && !ChoisirArchive()) return;
+
+        string archives = Path.GetFullPath(reglages.DossierArchive).TrimEnd('\\') + "\\";
+        if (!Directory.Exists(archives))
+        {
+            AvecBoite(() => Explorateur.Alerter(this, "Le dossier des archives est inaccessible :\n" + reglages.DossierArchive));
+            return;
+        }
+        string source = Path.GetFullPath(elements[0].Parent).TrimEnd('\\') + "\\";
+        if (source.StartsWith(archives, StringComparison.OrdinalIgnoreCase)
+            && Regex.IsMatch(source.Substring(archives.Length), @"^ARCH_\d{8}\\", RegexOptions.IgnoreCase))
+        {
+            Informer("Ces dictées sont déjà dans les archives");
+            return;
+        }
+
+        string jour = "ARCH_" + DateTime.Today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        if (string.Equals(Path.GetFileName(source.TrimEnd('\\')), "Lettre", StringComparison.OrdinalIgnoreCase)) jour += @"\Lettre";
+        string destination = Path.Combine(archives, jour);
+        Directory.CreateDirectory(destination);
+
+        var chemins = elements.Select(x => x.Chemin).ToList();
+        AvecBoite(() => Explorateur.Transferer(this, elements, destination, true));
+        var partis = chemins.Where(c => !File.Exists(c)).ToList();
+        if (partis.Count > 0)
+        {
+            Envoyer(new { type = "supprimes", chemins = partis });
+            Informer((partis.Count == 1 ? "1 dictée archivée" : partis.Count + " dictées archivées") + " dans " + jour);
+        }
         Actualiser();
     }
 

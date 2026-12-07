@@ -16,6 +16,9 @@ sinon la mise à jour automatique ne pourra pas le remplacer.
   couper / copier / coller (Ctrl+X / C / V), supprimer (Suppr), nouveau dossier. La dictée et son `.xml`
   sont toujours traités ensemble et rien n'est écrasé. Le contenu du `.xml` n'est pas modifié.
   Sur un lecteur réseau ou amovible, la suppression est définitive.
+- **Archivage** : choisissez le **Dossier d’archives** (modifiable à tout moment), puis clic droit sur une ou plusieurs
+  dictées, **Archiver**. Elles sont déplacées avec leur `.xml` dans `ARCH_AAAAMMJJ` (date du jour) ; celles d'un dossier
+  `Lettre` vont dans `ARCH_AAAAMMJJ\Lettre`.
 - **Vitesse** : 0,5×, 1×, 1,5× ou 2×.
 - **Mini-fenêtre** : reste au premier plan ; un bouton ramène au lecteur, l'autre la ferme.
 

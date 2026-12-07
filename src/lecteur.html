@@ -17,7 +17,8 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   header { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--trait); }
-  header strong { margin-right: auto; font-weight: 600; color: var(--gris); }
+  header strong { font-weight: 600; color: var(--gris); }
+  #archives { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 12px; color: var(--gris); }
   button[aria-pressed=true]#deux { background: var(--encre); border-color: var(--encre); color: #fff; }
 
   main { flex: 1; display: flex; min-height: 0; background: #fff; }
@@ -83,6 +84,8 @@
 <body>
 <header>
   <strong>Dictées</strong>
+  <span id="archives"></span>
+  <button id="choisirArchive">Dossier d’archives</button>
   <button id="deux" aria-pressed="false" title="Afficher deux dossiers côte à côte">Deux emplacements</button>
   <button id="choisirFichier">Ouvrir un fichier</button>
   <input id="champFichier" type="file" accept=".ds2,.dss,.xml" multiple hidden>
@@ -312,6 +315,7 @@ function deuxVolets(deux) {
   volets[1].racine.hidden = !deux;
   activer(volets[0]);
 }
+$('choisirArchive').onclick = () => envoyer('dossierArchive');
 $('fleches').onchange = e => envoyer('fleches', { actif: e.target.checked });
 
 /* ---------- Opérations sur les fichiers ---------- */
@@ -322,6 +326,7 @@ const actions = {
   copier: v => selection(v).length && envoyer('copier', { volet: v.numero, elements: selection(v) }),
   coller: (v, dans = null) => envoyer('coller', { volet: v.numero, dans }),
   supprimer: v => selection(v).length && envoyer('supprimer', { volet: v.numero, elements: selection(v) }),
+  archiver: v => selection(v).length && envoyer('archiver', { volet: v.numero, elements: selection(v) }),
   renommer: v => {
     const e = v.entrees.find(x => v.choix.has(x.cle));
     if (e) saisirNom(v, e);
@@ -369,6 +374,10 @@ function menuContextuel(ev, v) {
   const items = [];
   if (e) items.push([e.dossier ? 'Ouvrir' : 'Lire', 'Entrée', () => activerEntree(v, e), n === 1], null,
     ['Couper', 'Ctrl+X', () => actions.couper(v), ok], ['Copier', 'Ctrl+C', () => actions.copier(v), ok]);
+  // Archiver : seulement quand la sélection ne contient que des dictées.
+  if (e && v.entrees.filter(x => v.choix.has(x.cle)).every(x => !x.dossier && x.present)) {
+    items.splice(1, 0, ['Archiver', '', () => actions.archiver(v), ok]);
+  }
   items.push([e?.dossier ? 'Coller dans ce dossier' : 'Coller', 'Ctrl+V', () => actions.coller(v, e?.dossier ? e.nom : null), ok]);
   if (e) items.push(null, ['Renommer', 'F2', () => actions.renommer(v), ok && n === 1], ['Supprimer', 'Suppr', () => actions.supprimer(v), ok]);
   items.push(null, ['Nouveau dossier', '', () => envoyer('nouveauDossier', { volet: v.numero }), ok], ['Actualiser', 'F5', () => envoyer('actualiser'), ok]);
@@ -583,6 +592,10 @@ addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); }, true)
 hote.addEventListener('message', ({ data: m }) => {
   if (m.type === 'dossier') {
     recevoirDossier(m);
+  } else if (m.type === 'archive') {
+    const parties = m.chemin.split('\\').filter(Boolean);
+    $('archives').title = m.chemin;
+    $('archives').textContent = !m.chemin ? '' : 'Archives : ' + (parties.length > 2 ? '…\\' + parties.slice(-2).join('\\') : m.chemin);
   } else if (m.type === 'volets') {
     deuxVolets(m.deux);
   } else if (m.type === 'coupes') {
