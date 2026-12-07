@@ -170,7 +170,7 @@ class MiniFenetre : Form
         using (var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         using (var coupe = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
         {
-            string titre = nom.EndsWith(".ds2", StringComparison.OrdinalIgnoreCase) ? nom.Substring(0, nom.Length - 4) : nom;
+            string titre = System.Text.RegularExpressions.Regex.Replace(nom, @"\.ds[s2]$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             g.DrawString(titre.Length > 0 ? titre : "Aucune dictée", police, encre, new RectangleF(10, 0, 216, 28), coupe);
 
             using (var trait = new Pen(Encre, 1.2f))

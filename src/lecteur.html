@@ -16,10 +16,20 @@
   button:disabled { color: #a0a7ae; border-color: var(--trait); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-  header { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--trait); }
-  #dossier { flex: 1; min-width: 0; color: var(--gris); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  header { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--trait); }
+  header strong { margin-right: auto; font-weight: 600; color: var(--gris); }
+  button[aria-pressed=true]#deux { background: var(--encre); border-color: var(--encre); color: #fff; }
 
-  main { flex: 1; overflow: auto; background: #fff; }
+  main { flex: 1; display: flex; min-height: 0; background: #fff; }
+  .volet { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+  .volet + .volet { border-left: 1px solid #b9bfc5; }
+  .volet[hidden] { display: none; }
+  .outils { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px 4px; }
+  .outils button { height: 28px; padding: 0 10px; }
+  .chemin { padding: 2px 12px 7px; color: var(--gris); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--trait); min-height: 24px; }
+  .volet.courant .chemin { color: var(--encre); box-shadow: inset 0 -2px var(--accent); }
+  .contenu { flex: 1; overflow: auto; }
+  .contenu.cible { background: #f0f6fa; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th { position: sticky; top: 0; background: #fff; text-align: left; font-weight: 600; font-size: 12px; color: var(--gris); box-shadow: 0 1px var(--trait); }
   th, td { padding: 7px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -28,13 +38,26 @@
   th:last-child, td:last-child { text-align: right; }
   tbody tr { border-bottom: 1px solid #eef0f2; }
   tbody tr:hover { background: #f6f8f9; }
-  tbody tr.actif { background: var(--choisi); box-shadow: inset 3px 0 var(--accent); }
+  tbody tr.choisi { background: #d5e6f2; }
+  tbody tr.actif { box-shadow: inset 3px 0 var(--accent); }
+  tbody tr.actif td:first-child { font-weight: 600; }
   tbody tr.absent td { color: #a0a7ae; }
+  tbody tr.coupe { opacity: .45; }
+  tbody tr.cible { background: #bcd8ec; }
+  td input { width: 100%; font: inherit; font-weight: 400; padding: 1px 4px; margin: -3px 0; border: 1px solid var(--accent); border-radius: 2px; user-select: text; }
+  @container (max-width: 560px) { th:nth-child(3), td:nth-child(3) { display: none; } }
+  @container (max-width: 420px) { th:nth-child(2), td:nth-child(2) { display: none; } }
+
+  #menu { position: fixed; z-index: 10; min-width: 210px; padding: 4px; background: #fff; border: 1px solid #b9bfc5; border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+  #menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; height: 28px; align-items: center; border: 0; background: none; text-align: left; }
+  #menu button:hover:enabled { background: var(--choisi); }
+  #menu span { color: var(--gris); font-size: 12px; }
+  #menu hr { border: 0; border-top: 1px solid var(--trait); margin: 4px 0; }
   tbody tr.sousDossier td { color: var(--encre); font-weight: 600; }
   tr.sousDossier svg { width: 15px; height: 13px; margin-right: 8px; vertical-align: -2px; fill: var(--accent); }
   label { display: flex; align-items: center; gap: 6px; }
   label input { margin: 0; accent-color: var(--accent); }
-  #vide { padding: 40px 20px; text-align: center; color: var(--gris); }
+  .vide { padding: 40px 20px; text-align: center; color: var(--gris); }
 
   footer { padding: 12px; border-top: 1px solid var(--trait); }
   #titre { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -59,20 +82,31 @@
 </head>
 <body>
 <header>
-  <button id="choisirDossier">Choisir un dossier</button>
-  <button id="actualiser" disabled>Actualiser</button>
-  <button id="parent" hidden title="Revenir au dossier parent">Retour</button>
-  <span id="dossier"></span>
+  <strong>Dictées</strong>
+  <button id="deux" aria-pressed="false" title="Afficher deux dossiers côte à côte">Deux emplacements</button>
   <button id="choisirFichier">Ouvrir un fichier</button>
-  <input id="champFichier" type="file" accept=".ds2,.xml" multiple hidden>
+  <input id="champFichier" type="file" accept=".ds2,.dss,.xml" multiple hidden>
 </header>
-<main>
-  <table hidden>
-    <thead><tr><th>Dictée</th><th>Date</th><th>Auteur</th><th>Durée</th></tr></thead>
-    <tbody id="liste"></tbody>
-  </table>
-  <div id="vide">Choisissez un dossier de dictées, ou glissez un fichier .ds2 ici.</div>
-</main>
+<main></main>
+<template id="modele">
+  <section class="volet">
+    <div class="outils">
+      <button data-a="choisir">Choisir un dossier</button>
+      <button data-a="remonter" title="Dossier parent (Retour arrière)" disabled>Retour</button>
+      <button data-a="nouveau" disabled>Nouveau dossier</button>
+      <button data-a="actualiser" title="F5" disabled>Actualiser</button>
+    </div>
+    <div class="chemin"></div>
+    <div class="contenu">
+      <table hidden>
+        <thead><tr><th>Nom</th><th>Date</th><th>Auteur</th><th>Durée</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="vide">Choisissez un dossier de dictées.</div>
+    </div>
+  </section>
+</template>
+<div id="menu" hidden></div>
 <footer>
   <div id="titre">Aucune dictée</div>
   <div class="ligne">
@@ -124,9 +158,38 @@ const heure = s => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 };
 
-/* ---------- Liste des dictées ----------
-   Une entrée : { cle (identifiant unique), nom, present, lire(): octets du .ds2, xml: texte du .ds2.xml ou null } */
-let courante = null;   // { cle, nom } de la dictée chargée
+/* ---------- Listes (un ou deux emplacements) ----------
+   Une entrée : { cle (chemin complet), nom, dossier, present, xml, lire(): octets de la dictée } */
+let courante = null;          // { cle, nom } de la dictée chargée
+let coupes = new Set();       // chemins « coupés », estompés
+let actifVolet = null;        // volet qui reçoit les raccourcis clavier
+
+const volets = [0, 1].map(numero => {
+  const racine = $('modele').content.firstElementChild.cloneNode(true);
+  document.querySelector('main').append(racine);
+  const q = s => racine.querySelector(s);
+  const v = {
+    numero, racine, corps: q('tbody'), table: q('table'), vide: q('.vide'), chemin: q('.chemin'), contenu: q('.contenu'),
+    entrees: [], choix: new Set(), ancre: null, dossier: '', sous: '', manuel: false,
+    bouton: a => q(`[data-a=${a}]`),
+  };
+  v.bouton('choisir').onclick = () => envoyer('choisirDossier', { volet: numero });
+  v.bouton('remonter').onclick = () => envoyer('remonter', { volet: numero });
+  v.bouton('nouveau').onclick = () => envoyer('nouveauDossier', { volet: numero });
+  v.bouton('actualiser').onclick = () => envoyer('actualiser');
+  racine.addEventListener('pointerdown', () => activer(v), true);
+  v.contenu.addEventListener('click', e => { if (!e.target.closest('tr')) choisir(v, []); });
+  v.contenu.addEventListener('contextmenu', e => menuContextuel(e, v));
+  v.contenu.addEventListener('dragover', e => survolDepot(e, v));
+  v.contenu.addEventListener('dragleave', e => { if (!v.contenu.contains(e.relatedTarget)) sansCible(); });
+  v.contenu.addEventListener('drop', e => deposer(e, v));
+  return v;
+});
+
+function activer(v) {
+  actifVolet = v;
+  for (const x of volets) x.racine.classList.toggle('courant', x === v && !volets[1].racine.hidden);
+}
 
 function informations(xml) {
   const p = {};
@@ -144,57 +207,243 @@ function informations(xml) {
   };
 }
 
-function ligneDossier(nom) {
-  const tr = document.createElement('tr'), td = document.createElement('td');
-  tr.className = 'sousDossier';
-  td.colSpan = 4;
-  td.innerHTML = '<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M0 2a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1z"/></svg>';
-  td.append(nom);
-  td.title = nom;
-  tr.append(td);
-  tr.onclick = () => envoyer('entrer', { nom });
+const nomAffiche = e => e.dossier ? e.nom : e.nom.replace(/\.ds[s2]$/i, '');
+const icone = '<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M0 2a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1z"/></svg>';
+
+function ligne(v, e) {
+  const tr = document.createElement('tr');
+  const textes = e.dossier ? [] : (e.present ? Object.values(informations(e.xml)) : ['Fichier audio absent', '', '']);
+  for (const texte of [nomAffiche(e), ...(e.dossier ? ['', '', ''] : textes)]) {
+    const td = document.createElement('td');
+    td.textContent = td.title = texte;
+    if (!tr.cells.length && !e.dossier) td.title = e.nom;     // x.ds2 et x.dss s'affichent sous le même nom
+    tr.append(td);
+  }
+  if (e.dossier) {
+    tr.className = 'sousDossier';
+    tr.cells[0].insertAdjacentHTML('afterbegin', icone);
+  }
+  tr.entree = e;
+  e.tr = tr;
+  tr.draggable = !v.manuel;
+  tr.classList.toggle('absent', !e.dossier && !e.present);
+  tr.onclick = ev => {
+    ev.stopPropagation();
+    if (ev.ctrlKey) choisir(v, v.choix.has(e.cle) ? [...v.choix].filter(c => c !== e.cle) : [...v.choix, e.cle], e.cle);
+    else if (ev.shiftKey && v.ancre) {
+      const cles = v.entrees.map(x => x.cle), a = cles.indexOf(v.ancre), b = cles.indexOf(e.cle);
+      choisir(v, cles.slice(Math.min(a, b), Math.max(a, b) + 1), v.ancre);
+    } else choisir(v, [e.cle], e.cle);
+  };
+  tr.ondblclick = () => activerEntree(v, e);
+  tr.ondragstart = ev => {
+    if (!v.choix.has(e.cle)) choisir(v, [e.cle], e.cle);
+    ev.dataTransfer.setData('text/x-lecteur', JSON.stringify({ de: v.numero, elements: selection(v) }));
+    ev.dataTransfer.effectAllowed = 'copyMove';
+  };
   return tr;
 }
 
-function afficherListe(entrees, texteVide, sousDossiers = []) {
-  $('liste').replaceChildren(...sousDossiers.map(ligneDossier), ...entrees.map(e => {
-    const tr = document.createElement('tr');
-    const i = informations(e.xml);
-    for (const texte of [e.nom.replace(/\.ds2$/i, ''), ...(e.present ? [i.date, i.auteur, i.duree] : ['Fichier .ds2 absent', '', ''])]) {
-      const td = document.createElement('td');
-      td.textContent = td.title = texte;
-      tr.append(td);
-    }
-    tr.dataset.cle = e.cle;
-    tr.classList.toggle('absent', !e.present);
-    tr.classList.toggle('actif', e.cle === courante?.cle);
-    tr.onclick = () => ouvrir(e);
-    return tr;
-  }));
-  const rien = !entrees.length && !sousDossiers.length;
-  document.querySelector('table').hidden = rien;
-  $('vide').hidden = !rien;
-  $('vide').textContent = texteVide ?? 'Aucune dictée ni sous-dossier ici.';
+function marquer() {
+  for (const v of volets) for (const e of v.entrees) {
+    e.tr.classList.toggle('choisi', v.choix.has(e.cle));
+    e.tr.classList.toggle('actif', e.cle === courante?.cle);
+    e.tr.classList.toggle('coupe', coupes.has(e.cle));
+  }
 }
 
-/* Dossier : lu par l'application, qui le retient d'un démarrage à l'autre. */
+function choisir(v, cles, ancre) {
+  v.choix = new Set(cles);
+  if (ancre !== undefined) v.ancre = ancre;
+  marquer();
+}
+
+const selection = v => v.entrees.filter(e => v.choix.has(e.cle)).map(e => ({ nom: e.nom, dossier: !!e.dossier }));
+
+function activerEntree(v, e) {
+  if (e.dossier) envoyer('entrer', { volet: v.numero, nom: e.nom });
+  else ouvrir(e);
+}
+
+function afficherListe(v, entrees, texteVide) {
+  v.entrees = entrees;
+  v.choix = new Set([...v.choix].filter(c => entrees.some(e => e.cle === c)));
+  v.corps.replaceChildren(...entrees.map(e => ligne(v, e)));
+  v.table.hidden = !entrees.length;
+  v.vide.hidden = !!entrees.length;
+  v.vide.textContent = texteVide ?? 'Aucune dictée ni sous-dossier ici.';
+  marquer();
+}
+
+/* Dossiers lus par l'application, qui les retient d'un démarrage à l'autre. */
 const demandes = new Map();
-function lireDansLeDossier(chemin) {          // chemin relatif au dossier choisi
+function lireDansLeDossier(volet, chemin) {          // chemin relatif au dossier choisi
   return new Promise((ok, erreur) => {
-    demandes.set(chemin, { ok, erreur });
-    envoyer('lire', { chemin });
+    demandes.set(volet + '|' + chemin, { ok, erreur });
+    envoyer('lire', { volet, chemin });
   });
 }
-$('choisirDossier').onclick = () => envoyer('choisirDossier');
-$('actualiser').onclick = () => envoyer('actualiser');
-$('parent').onclick = () => envoyer('remonter');
+
+function recevoirDossier(m) {
+  const v = volets[m.volet];
+  const memeDossier = v.dossier === m.chemin && !v.manuel;
+  const defilement = v.contenu.scrollTop;
+  v.manuel = false;
+  v.dossier = m.chemin;
+  v.sous = m.sous;
+  v.chemin.textContent = v.chemin.title = m.chemin;
+  v.bouton('remonter').disabled = !m.sous;
+  v.bouton('nouveau').disabled = v.bouton('actualiser').disabled = !!m.erreur;
+  const complet = nom => (m.chemin.replace(/\\+$/, '') + '\\' + nom).toLowerCase();
+  if (!memeDossier) v.choix.clear();
+  afficherListe(v, [
+    ...m.dossiers.map(nom => ({ cle: complet(nom), nom, dossier: true })),
+    ...m.fichiers.map(f => ({
+      cle: complet(f.nom), nom: f.nom, present: f.present, xml: f.xml,
+      lire: () => lireDansLeDossier(m.volet, m.sous ? `${m.sous}\\${f.nom}` : f.nom),
+    })),
+  ], m.erreur);
+  v.contenu.scrollTop = memeDossier ? defilement : 0;
+}
+
+$('deux').onclick = () => envoyer('deuxVolets', { actif: $('deux').getAttribute('aria-pressed') !== 'true' });
+function deuxVolets(deux) {
+  $('deux').setAttribute('aria-pressed', deux);
+  volets[1].racine.hidden = !deux;
+  activer(volets[0]);
+}
 $('fleches').onchange = e => envoyer('fleches', { actif: e.target.checked });
 
-/* Fichiers ouverts à la main ou glissés dans la fenêtre. */
+/* ---------- Opérations sur les fichiers ---------- */
+const modifiable = v => v && !v.manuel && !!v.dossier;
+
+const actions = {
+  couper: v => selection(v).length && envoyer('couper', { volet: v.numero, elements: selection(v) }),
+  copier: v => selection(v).length && envoyer('copier', { volet: v.numero, elements: selection(v) }),
+  coller: (v, dans = null) => envoyer('coller', { volet: v.numero, dans }),
+  supprimer: v => selection(v).length && envoyer('supprimer', { volet: v.numero, elements: selection(v) }),
+  renommer: v => {
+    const e = v.entrees.find(x => v.choix.has(x.cle));
+    if (e) saisirNom(v, e);
+  },
+};
+
+// Saisie du nouveau nom directement dans la liste. Pendant ce temps, les flèches sont rendues au clavier.
+function saisirNom(v, e) {
+  const cellule = e.tr.cells[0], champ = document.createElement('input');
+  champ.value = nomAffiche(e);
+  champ.spellcheck = false;
+  const avant = [...cellule.childNodes];
+  cellule.replaceChildren(champ);
+  e.tr.draggable = false;
+  envoyer('saisie', { actif: true });
+  let fini = false;
+  const terminer = valider => {
+    if (fini) return;
+    fini = true;
+    envoyer('saisie', { actif: false });
+    const nouveau = champ.value.trim();
+    cellule.replaceChildren(...avant);
+    e.tr.draggable = true;
+    if (valider && nouveau && nouveau !== nomAffiche(e)) envoyer('renommer', { volet: v.numero, nom: e.nom, dossier: !!e.dossier, nouveau });
+  };
+  champ.onkeydown = ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') terminer(true);
+    if (ev.key === 'Escape') terminer(false);
+  };
+  champ.onclick = champ.ondblclick = ev => ev.stopPropagation();
+  champ.onblur = () => terminer(true);
+  champ.focus();
+  champ.select();
+}
+
+function menuContextuel(ev, v) {
+  ev.preventDefault();
+  if (ev.target.closest('input') || !v.dossier && !v.entrees.length) return;
+  activer(v);
+  const e = ev.target.closest('tr')?.entree;
+  if (e && !v.choix.has(e.cle)) choisir(v, [e.cle], e.cle);
+  if (!e) choisir(v, []);
+  const ok = modifiable(v), n = v.choix.size;
+  const items = [];
+  if (e) items.push([e.dossier ? 'Ouvrir' : 'Lire', 'Entrée', () => activerEntree(v, e), n === 1], null,
+    ['Couper', 'Ctrl+X', () => actions.couper(v), ok], ['Copier', 'Ctrl+C', () => actions.copier(v), ok]);
+  items.push([e?.dossier ? 'Coller dans ce dossier' : 'Coller', 'Ctrl+V', () => actions.coller(v, e?.dossier ? e.nom : null), ok]);
+  if (e) items.push(null, ['Renommer', 'F2', () => actions.renommer(v), ok && n === 1], ['Supprimer', 'Suppr', () => actions.supprimer(v), ok]);
+  items.push(null, ['Nouveau dossier', '', () => envoyer('nouveauDossier', { volet: v.numero }), ok], ['Actualiser', 'F5', () => envoyer('actualiser'), ok]);
+
+  $('menu').replaceChildren(...items.map(item => {
+    if (!item) return document.createElement('hr');
+    const [texte, raccourci, action, possible] = item;
+    const b = document.createElement('button'), s = document.createElement('span');
+    b.textContent = texte;
+    s.textContent = raccourci;
+    b.append(s);
+    b.disabled = !possible;
+    b.onclick = () => { fermerMenu(); action(); };
+    return b;
+  }));
+  $('menu').hidden = false;
+  $('menu').style.left = Math.max(0, Math.min(ev.clientX, innerWidth - $('menu').offsetWidth - 4)) + 'px';
+  $('menu').style.top = Math.max(0, Math.min(ev.clientY, innerHeight - $('menu').offsetHeight - 4)) + 'px';
+}
+const fermerMenu = () => $('menu').hidden = true;
+addEventListener('pointerdown', e => { if (!$('menu').contains(e.target)) fermerMenu(); }, true);
+addEventListener('blur', fermerMenu);
+addEventListener('resize', fermerMenu);
+addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('keydown', ev => {
+  if (ev.target.matches('input[type=text], input:not([type])')) return;
+  if (ev.key === 'Escape') return fermerMenu();
+  const v = actifVolet;
+  if (!v) return;
+  const ctrl = ev.ctrlKey && !ev.altKey, k = ev.key.toLowerCase();
+  let action = null;
+  if (ctrl && k === 'a') action = () => choisir(v, v.entrees.map(e => e.cle));
+  else if (ctrl && modifiable(v) && k === 'c') action = () => actions.copier(v);
+  else if (ctrl && modifiable(v) && k === 'x') action = () => actions.couper(v);
+  else if (ctrl && modifiable(v) && k === 'v') action = () => actions.coller(v);
+  else if (ev.key === 'F2' && modifiable(v) && v.choix.size === 1) action = () => actions.renommer(v);
+  else if (ev.key === 'Delete' && modifiable(v)) action = () => actions.supprimer(v);
+  else if (ev.key === 'F5') action = () => envoyer('actualiser');
+  else if (ev.key === 'Backspace' && v.sous && !v.manuel) action = () => envoyer('remonter', { volet: v.numero });
+  else if (ev.key === 'Enter' && v.choix.size === 1 && !ev.target.closest('button')) action = () => activerEntree(v, v.entrees.find(e => v.choix.has(e.cle)));
+  if (!action) return;
+  ev.preventDefault();
+  if (!ev.repeat) action();
+});
+
+/* Glisser-déposer d'un volet à l'autre, ou sur un sous-dossier. */
+const sansCible = () => document.querySelectorAll('.cible').forEach(x => x.classList.remove('cible'));
+function survolDepot(ev, v) {
+  if (!ev.dataTransfer.types.includes('text/x-lecteur') || !modifiable(v)) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = ev.ctrlKey ? 'copy' : 'move';
+  sansCible();
+  const tr = ev.target.closest('tr');
+  (tr?.entree?.dossier ? tr : v.contenu).classList.add('cible');
+}
+function deposer(ev, v) {
+  const texte = ev.dataTransfer.getData('text/x-lecteur');
+  sansCible();
+  if (!texte || !modifiable(v)) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const { de, elements } = JSON.parse(texte);
+  const e = ev.target.closest('tr')?.entree;
+  const dans = e?.dossier ? e.nom : null;
+  if (volets[de].dossier === v.dossier && (!dans && !ev.ctrlKey || elements.some(x => x.nom === dans))) return;
+  envoyer('deposer', { de, vers: v.numero, elements, dans, ctrl: ev.ctrlKey, maj: ev.shiftKey });
+}
+addEventListener('dragend', sansCible);
+
+/* Fichiers ouverts à la main ou glissés depuis Windows : lecture seule, dans le premier volet. */
 async function ouvrirFichiers(fichiers) {
   const parNom = new Map();
   for (const f of fichiers) {
-    const m = /^(.*\.ds2)(\.xml)?$/i.exec(f.name);
+    const m = /^(.*\.ds[s2])(\.xml)?$/i.exec(f.name);
     if (!m) continue;
     const cle = m[1].toLowerCase();
     const e = parNom.get(cle) ?? { cle: 'manuel:' + cle, nom: m[1], present: false, xml: null };
@@ -203,12 +452,15 @@ async function ouvrirFichiers(fichiers) {
     parNom.set(cle, e);
   }
   const entrees = [...parNom.values()];
-  if (!entrees.length) return alert('Ce n’est pas un fichier .ds2 ou .ds2.xml.');
-  $('dossier').textContent = 'Fichiers ouverts à la main';
-  $('parent').hidden = true;
-  afficherListe(entrees);
+  if (!entrees.length) return alert('Ce n’est pas une dictée (.ds2, .dss) ni son fichier .xml.');
+  const v = volets[0];
+  v.manuel = true;
+  v.chemin.textContent = 'Fichiers ouverts à la main';
+  v.bouton('remonter').disabled = v.bouton('nouveau').disabled = true;
+  v.choix.clear();
+  afficherListe(v, entrees);
   const lisibles = entrees.filter(e => e.present);
-  if (!lisibles.length) alert('Le fichier .ds2.xml ne contient pas le son : ouvrez aussi le fichier .ds2 de même nom, ou choisissez leur dossier.');
+  if (!lisibles.length) alert('Le fichier .xml ne contient pas le son : ouvrez aussi la dictée de même nom, ou choisissez leur dossier.');
   else if (lisibles.length === 1) ouvrir(lisibles[0]);
 }
 $('choisirFichier').onclick = () => $('champFichier').click();
@@ -236,7 +488,7 @@ async function ouvrir(entree) {
   const numero = ++demande;
   courante = null;
   decharger();
-  for (const tr of $('liste').children) tr.classList.toggle('actif', tr.dataset.cle === entree.cle);
+  marquer();
   $('titre').textContent = 'Chargement de ' + entree.nom + '…';
   try {
     await chargerDecodeur();
@@ -255,6 +507,7 @@ async function ouvrir(entree) {
     resultat.free();
     if (!son.length) throw new Error('aucun son trouvé');
     courante = { cle: entree.cle, nom: entree.nom };
+    marquer();
     audio.src = URL.createObjectURL(wav(son, frequence));
     audio.defaultPlaybackRate = audio.playbackRate = vitesseChoisie;
     $('titre').textContent = entree.nom;
@@ -318,6 +571,7 @@ vitesse(Number(localStorage.getItem('vitesse')));
 // Quand l'application a réservé les flèches pour tout Windows, la page ne les reçoit pas : pas de double action.
 const touches = { ArrowDown: basculer, ' ': basculer, ArrowLeft: () => sauter(-5), ArrowRight: () => sauter(5) };
 addEventListener('keydown', e => {
+  if (e.target.matches('input[type=text], input:not([type])')) return;     // saisie d'un nom
   if (e.ctrlKey || e.altKey || e.metaKey || !touches[e.key]) return;
   if (e.key !== ' ' && !$('fleches').checked) return;
   e.preventDefault();
@@ -328,19 +582,27 @@ addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); }, true)
 /* ---------- Messages de l'application ---------- */
 hote.addEventListener('message', ({ data: m }) => {
   if (m.type === 'dossier') {
-    $('dossier').textContent = $('dossier').title = m.chemin;
-    $('actualiser').disabled = !m.chemin;
-    $('parent').hidden = !m.sous;
-    afficherListe(m.fichiers.map(f => {
-      const chemin = m.sous ? `${m.sous}\\${f.nom}` : f.nom;
-      return { cle: m.racine + '|' + chemin, nom: f.nom, present: f.present, xml: f.xml, lire: () => lireDansLeDossier(chemin) };
-    }), m.erreur, m.dossiers);
-    document.querySelector('main').scrollTop = 0;
+    recevoirDossier(m);
+  } else if (m.type === 'volets') {
+    deuxVolets(m.deux);
+  } else if (m.type === 'coupes') {
+    coupes = new Set(m.chemins.map(c => c.toLowerCase()));
+    marquer();
+  } else if (m.type === 'supprimes') {
+    // La dictée en cours de lecture vient d'être supprimée.
+    if (courante && m.chemins.some(c => courante.cle === c.toLowerCase() || courante.cle.startsWith(c.toLowerCase() + '\\'))) {
+      courante = null;
+      decharger();
+      $('titre').textContent = 'Aucune dictée';
+    }
+  } else if (m.type === 'nommer') {
+    const v = volets[m.volet], e = v.entrees.find(x => x.dossier && x.nom === m.nom);
+    if (e) { activer(v); choisir(v, [e.cle], e.cle); e.tr.scrollIntoView({ block: 'nearest' }); saisirNom(v, e); }
   } else if (m.type === 'fleches') {
     $('fleches').checked = m.actif;
   } else if (m.type === 'contenu') {
-    const d = demandes.get(m.chemin);
-    demandes.delete(m.chemin);
+    const d = demandes.get(m.volet + '|' + m.chemin);
+    demandes.delete(m.volet + '|' + m.chemin);
     if (m.erreur) d?.erreur(new Error(m.erreur)); else d?.ok(depuisBase64(m.donnees));
   } else if (m.type === 'commande') {
     ({ basculer, reculer: () => sauter(-5), avancer: () => sauter(5), aller: () => aller(m.valeur) })[m.nom]?.();

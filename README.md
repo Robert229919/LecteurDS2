@@ -1,6 +1,6 @@
 # Lecteur DS2
 
-Petit lecteur Windows pour les dictées `.ds2` (avec leur fichier d'informations `.ds2.xml`).
+Petit lecteur Windows pour les dictées `.ds2` et `.dss` (avec leur fichier d'informations `.ds2.xml` ou `.dss.xml`).
 
 **[Télécharger LecteurDS2.exe](https://github.com/Robert229919/LecteurDS2/releases/latest/download/LecteurDS2.exe)**
 
@@ -9,8 +9,13 @@ sinon la mise à jour automatique ne pourra pas le remplacer.
 
 ## Utilisation
 
-- **Choisir un dossier** : ses sous-dossiers et ses dictées s'affichent (cliquer pour entrer, **Retour** pour
-  remonter) ; le dossier choisi est retenu au démarrage suivant.
+- **Choisir un dossier** : ses sous-dossiers et ses dictées s'affichent (double-clic pour entrer ou lire,
+  **Retour** pour remonter) ; le dossier choisi est retenu au démarrage suivant.
+- **Deux emplacements** : deux dossiers côte à côte.
+- **Gestion des fichiers**, comme dans l'Explorateur (clic droit, raccourcis ou glisser-déposer) : renommer (F2),
+  couper / copier / coller (Ctrl+X / C / V), supprimer (Suppr), nouveau dossier. La dictée et son `.xml`
+  sont toujours traités ensemble et rien n'est écrasé. Le contenu du `.xml` n'est pas modifié.
+  Sur un lecteur réseau ou amovible, la suppression est définitive.
 - **Vitesse** : 0,5×, 1×, 1,5× ou 2×.
 - **Mini-fenêtre** : reste au premier plan ; un bouton ramène au lecteur, l'autre la ferme.
 

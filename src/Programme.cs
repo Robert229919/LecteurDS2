@@ -85,6 +85,8 @@ static class Programme
 public class Reglages
 {
     public string Dossier { get; set; }
+    public string Dossier2 { get; set; }     // second emplacement
+    public bool DeuxVolets { get; set; }
     public int MiniX { get; set; }
     public int MiniY { get; set; }
     public bool MiniPlacee { get; set; }
