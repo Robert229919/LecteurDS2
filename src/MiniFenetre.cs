@@ -1,4 +1,4 @@
-// Petite fenêtre toujours au premier plan : nom de la dictée, rentrer, fermer, −5 s, lecture/pause, +5 s.
+// Petite fenêtre toujours au premier plan : nom de la dictée, rentrer, fermer, −5 s, lecture/pause, +5 s, vitesse.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -11,7 +11,7 @@ class MiniFenetre : Form
     public event Action<string, double> Commande;
     public event Action Rentrer;
 
-    const int Largeur = 300, Hauteur = 112;
+    const int Largeur = 300, Hauteur = 142;
     static readonly Color Fond = Color.FromArgb(31, 35, 40), Titre = Color.FromArgb(22, 25, 29),
         Touche = Color.FromArgb(55, 61, 69), Survol = Color.FromArgb(75, 83, 93), Encre = Color.FromArgb(238, 240, 242),
         Discret = Color.FromArgb(150, 158, 167), Accent = Color.FromArgb(104, 176, 222), Rouge = Color.FromArgb(196, 43, 28);
@@ -20,6 +20,9 @@ class MiniFenetre : Form
     static readonly Rectangle ZoneRentrer = new Rectangle(232, 0, 34, 28), ZoneFermer = new Rectangle(266, 0, 34, 28),
         ZoneRecul = new Rectangle(10, 36, 90, 36), ZoneLecture = new Rectangle(105, 36, 90, 36), ZoneAvance = new Rectangle(200, 36, 90, 36),
         ZoneBarre = new Rectangle(10, 79, 280, 12);
+    // Même liste que dans la page du lecteur.
+    static readonly double[] Vitesses = { 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2 };
+    static Rectangle ZoneVitesse(int i) { return new Rectangle(10 + i * 40, 114, 38, 22); }
 
     readonly Reglages reglages;
     readonly float echelle;
@@ -27,7 +30,7 @@ class MiniFenetre : Form
     Rectangle survol, appui;
     string nom = "", temps = "0:00 / 0:00";
     bool pret, enLecture;
-    double fraction;
+    double fraction, vitesse = 1;
 
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
@@ -69,6 +72,7 @@ class MiniFenetre : Form
         pret = (bool)etat["pret"];
         enLecture = (bool)etat["enLecture"];
         fraction = Convert.ToDouble(etat["fraction"]);
+        if (etat.ContainsKey("vitesse")) vitesse = Convert.ToDouble(etat["vitesse"]);
         Invalidate();
     }
 
@@ -99,6 +103,8 @@ class MiniFenetre : Form
     {
         foreach (Rectangle z in new[] { ZoneRentrer, ZoneFermer, ZoneRecul, ZoneLecture, ZoneAvance, ZoneBarre })
             if (z.Contains(p)) return z;
+        for (int i = 0; i < Vitesses.Length; i++)
+            if (ZoneVitesse(i).Contains(p)) return ZoneVitesse(i);
         return Rectangle.Empty;
     }
 
@@ -150,6 +156,8 @@ class MiniFenetre : Form
         else if (z == ZoneRecul) Envoyer("reculer", 0);
         else if (z == ZoneLecture) Envoyer("basculer", 0);
         else if (z == ZoneAvance) Envoyer("avancer", 0);
+        else for (int i = 0; i < Vitesses.Length; i++)
+            if (z == ZoneVitesse(i) && Commande != null) Commande("vitesse", Vitesses[i]);   // possible même sans dictée chargée
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -203,6 +211,19 @@ class MiniFenetre : Form
             using (var b = new SolidBrush(Touche)) g.FillRectangle(b, ZoneBarre.X, 83, ZoneBarre.Width, 4);
             using (var b = new SolidBrush(Accent)) g.FillRectangle(b, ZoneBarre.X, 83, (float)(ZoneBarre.Width * fraction), 4);
             g.DrawString(temps, police, discret, new RectangleF(0, 91, Largeur, 17), centre);
+
+            // Vitesse de lecture : la vitesse en cours est en couleur.
+            var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            using (var petite = new Font("Segoe UI", 11f, GraphicsUnit.Pixel))
+                for (int i = 0; i < Vitesses.Length; i++)
+                {
+                    Rectangle z = ZoneVitesse(i);
+                    bool choisie = Math.Abs(vitesse - Vitesses[i]) < 0.001;
+                    using (var forme = Arrondi(z, 4))
+                    using (var fond = new SolidBrush(choisie ? Accent : survol == z ? Survol : Touche)) g.FillPath(fond, forme);
+                    using (var b = new SolidBrush(choisie ? Titre : Encre))
+                        g.DrawString(Vitesses[i].ToString("0.##", fr) + "×", petite, b, z, centre);
+                }
         }
     }
 

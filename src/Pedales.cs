@@ -193,8 +193,15 @@ class Pedalier
             }
             finally { apprentissage = null; }
         }
-        reglages.Pedales = apprises;
-        reglages.Enregistrer();
-        if (Message != null) Message("Pédales configurées");
+        // Les pédales apprises remplacent celles du même appareil, pas celles des autres appareils.
+        var ids = new HashSet<string>(apprises.ConvertAll(p => p.Appareil));
+        var gardees = reglages.Pedales == null ? new List<Pedale>() : reglages.Pedales.FindAll(p => !ids.Contains(p.Appareil));
+        gardees.AddRange(apprises);
+        reglages.Pedales = gardees;
+        string echec = reglages.Enregistrer();
+        if (echec != null)
+            MessageBox.Show(parent, "Les pédales fonctionnent pour cette session, mais la configuration n'a pas pu être enregistrée :\n\n" + echec,
+                "Pédales", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        else if (Message != null) Message("Pédales configurées et enregistrées");
     }
 }

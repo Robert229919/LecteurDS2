@@ -70,6 +70,10 @@
   #lecture:active:enabled { background: #123d5a; }
   #lecture:disabled { background: #a9bccb; border-color: #a9bccb; }
   .vitesses { display: flex; }
+  .vitesses[hidden], .jauge[hidden] { display: none; }
+  .etiquette { color: var(--gris); }
+  .jauge { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; max-width: 420px; }
+  #vitesse { flex: 1; min-width: 100px; margin: 0; accent-color: var(--accent); }
   .vitesses button { border-radius: 0; margin-left: -1px; min-width: 48px; }
   .vitesses button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
   .vitesses button:last-child { border-radius: 0 4px 4px 0; }
@@ -122,9 +126,17 @@
     <button class="cmd" id="lecture" disabled title="Espace ou flèche bas">Lecture</button>
     <button class="cmd" id="avance" disabled title="Flèche droite">+5 s</button>
     <button class="cmd" id="mini" disabled>Mini-fenêtre</button>
-    <div class="vitesses pousse" role="group" aria-label="Vitesse">
-      <button data-v="0.5">0,5×</button><button data-v="1">1×</button><button data-v="1.5">1,5×</button><button data-v="2">2×</button>
+  </div>
+  <div class="ligne">
+    <span class="etiquette">Vitesse</span>
+    <div class="vitesses" id="boutonsVitesse" role="group" aria-label="Vitesse"></div>
+    <div class="jauge" id="curseurVitesse" hidden>
+      <input id="vitesse" type="range" min="0.25" max="2" step="0.05" aria-label="Vitesse de lecture">
+      <span class="temps" id="valeurVitesse">1×</span>
     </div>
+    <label class="pousse" title="Régler la vitesse avec une jauge (de 0,25× à 2×) au lieu des boutons">
+      <input id="jauge" type="checkbox"> Jauge
+    </label>
   </div>
   <div class="ligne">
     <label title="Pendant qu’une dictée est chargée, ces trois touches ne sont plus transmises aux autres logiciels.">
@@ -553,7 +565,7 @@ function rafraichir() {
   // La mini-fenêtre est dessinée par l'application à partir de cet état.
   envoyer('etat', {
     nom: pret ? courante.nom : '', pret, enLecture,
-    temps: `${heure(position)} / ${heure(duree)}`, fraction: pret ? position / duree : 0,
+    temps: `${heure(position)} / ${heure(duree)}`, fraction: pret ? position / duree : 0, vitesse: vitesseChoisie,
   });
 }
 for (const ev of ['loadedmetadata', 'timeupdate', 'play', 'pause', 'ended', 'seeked', 'emptied']) audio.addEventListener(ev, rafraichir);
@@ -566,15 +578,37 @@ $('mini').onclick = () => envoyer('mini');
 $('pedales').onclick = () => envoyer('pedales');
 $('maj').onclick = () => envoyer('maj');
 
+/* Vitesse : boutons (de 0,25× à 2×) ou jauge, au choix. La mini-fenêtre propose les mêmes boutons. */
+const vitessesProposees = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+const texteVitesse = v => String(v).replace('.', ',') + '×';
 let vitesseChoisie = 1;
 function vitesse(v) {
-  vitesseChoisie = [0.5, 1, 1.5, 2].includes(v) ? v : 1;
-  audio.defaultPlaybackRate = audio.playbackRate = vitesseChoisie;
-  for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', Number(b.dataset.v) === vitesseChoisie);
-  localStorage.setItem('vitesse', vitesseChoisie);
+  v = Math.round(Math.min(2, Math.max(0.25, Number(v) || 1)) * 20) / 20;     // par pas de 0,05
+  vitesseChoisie = v;
+  audio.defaultPlaybackRate = audio.playbackRate = v;
+  for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', Number(b.dataset.v) === v);
+  $('vitesse').value = v;
+  $('valeurVitesse').textContent = texteVitesse(v);
+  localStorage.setItem('vitesse', v);
+  rafraichir();
 }
-for (const b of document.querySelectorAll('[data-v]')) b.onclick = () => vitesse(Number(b.dataset.v));
-vitesse(Number(localStorage.getItem('vitesse')));
+for (const v of vitessesProposees) {
+  const b = document.createElement('button');
+  b.dataset.v = v;
+  b.textContent = texteVitesse(v);
+  b.onclick = () => vitesse(v);
+  $('boutonsVitesse').append(b);
+}
+$('vitesse').oninput = e => vitesse(e.target.value);
+function modeJauge(actif) {
+  $('jauge').checked = actif;
+  $('boutonsVitesse').hidden = actif;
+  $('curseurVitesse').hidden = !actif;
+  localStorage.setItem('jauge', actif ? '1' : '0');
+}
+$('jauge').onchange = e => modeJauge(e.target.checked);
+modeJauge(localStorage.getItem('jauge') === '1');
+vitesse(localStorage.getItem('vitesse'));
 
 // Flèche bas ou Espace : lecture / pause. Flèches gauche et droite : −5 s / +5 s.
 // Quand l'application a réservé les flèches pour tout Windows, la page ne les reçoit pas : pas de double action.
@@ -618,7 +652,7 @@ hote.addEventListener('message', ({ data: m }) => {
     demandes.delete(m.volet + '|' + m.chemin);
     if (m.erreur) d?.erreur(new Error(m.erreur)); else d?.ok(depuisBase64(m.donnees));
   } else if (m.type === 'commande') {
-    ({ basculer, reculer: () => sauter(-5), avancer: () => sauter(5), aller: () => aller(m.valeur) })[m.nom]?.();
+    ({ basculer, reculer: () => sauter(-5), avancer: () => sauter(5), aller: () => aller(m.valeur), vitesse: () => vitesse(m.valeur) })[m.nom]?.();
   } else if (m.type === 'message') {
     $('message').textContent = $('message').title = m.texte;
   } else if (m.type === 'version') {

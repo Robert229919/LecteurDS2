@@ -94,23 +94,45 @@ public class Reglages
     public List<Pedale> Pedales { get; set; }
     public bool FlechesDesactivees { get; set; }
 
-    static string Chemin { get { return Path.Combine(Programme.Donnees, "reglages.json"); } }
+    // Dossier « itinérant » : conservé d'une session à l'autre même quand le dossier local du profil est effacé
+    // (serveurs de bureaux distants). Les réglages des versions précédentes se trouvaient dans le dossier local.
+    static string Chemin
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LecteurDS2", "reglages.json"); }
+    }
+    static string Ancien { get { return Path.Combine(Programme.Donnees, "reglages.json"); } }
 
     public static Reglages Charger()
     {
-        try
+        foreach (string fichier in new[] { Chemin, Ancien })
         {
-            Reglages r = new JavaScriptSerializer().Deserialize<Reglages>(File.ReadAllText(Chemin));
-            if (r != null) return r;
+            try
+            {
+                if (!File.Exists(fichier)) continue;
+                Reglages r = new JavaScriptSerializer().Deserialize<Reglages>(File.ReadAllText(fichier));
+                if (r != null) return r;
+            }
+            catch (Exception)
+            {
+                // Fichier abîmé : on le garde de côté plutôt que de l'écraser au prochain enregistrement.
+                try { File.Copy(fichier, fichier + ".abime", true); } catch (Exception) { }
+            }
         }
-        catch (Exception) { }   // premier démarrage ou fichier abîmé : réglages par défaut
-        return new Reglages();
+        return new Reglages();   // premier démarrage
     }
 
-    public void Enregistrer()
+    // Renvoie null si tout est enregistré, sinon la raison de l'échec.
+    public string Enregistrer()
     {
-        try { File.WriteAllText(Chemin, new JavaScriptSerializer().Serialize(this)); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Chemin));
+            string provisoire = Chemin + ".tmp";
+            File.WriteAllText(provisoire, new JavaScriptSerializer().Serialize(this));
+            if (File.Exists(Chemin)) File.Replace(provisoire, Chemin, null); else File.Move(provisoire, Chemin);
+            return null;
+        }
+        catch (IOException e) { return e.Message; }
+        catch (UnauthorizedAccessException e) { return e.Message; }
     }
 }
